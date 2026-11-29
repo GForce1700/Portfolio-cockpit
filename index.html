@@ -223,6 +223,26 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 .psum{display:flex;gap:26px;font-size:13px;color:var(--ink2)}.psum b{display:block;font-size:22px;color:var(--ink);font-weight:800}
 .mult{font-size:12px;line-height:1.5;white-space:nowrap}
 
+/* ---- news tab (NEWS-FEED C1): border style + glyph + word carry every state, never hue ---- */
+.nstrip{flex-wrap:wrap;gap:14px}.nstrip .sp{flex:1}
+.nfs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 18px}
+.nfs .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);font-weight:700;margin-right:4px}
+.nf{font:inherit;font-size:12.5px;font-weight:700;color:var(--ink2);background:rgba(255,255,255,.04);border:1px dotted var(--ink2);
+  border-radius:8px;padding:3px 10px;cursor:pointer}
+.nf small{color:var(--ink3);font-weight:600;margin-left:3px}
+.nf[aria-pressed=true]{color:var(--ink);border:2px solid var(--accent);background:rgba(var(--acc),.16)}
+.news3{align-items:start}
+.ni{border-top:1px solid var(--grid);padding:10px 0 12px}.ni:first-of-type{border-top:0;padding-top:2px}
+.ni header{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.ni time{font-weight:700;color:var(--ink2);margin-right:4px}
+.nk{font-weight:800;font-size:12px;border:1.5px solid var(--ink);border-radius:6px;padding:0 6px}
+.nby{font-size:11px;font-weight:600;color:var(--ink2);border:1px dotted var(--ink3);border-radius:5px;padding:0 5px;cursor:help}
+.ni .nh{display:block;margin-top:6px;font-size:13.5px}
+.ni p{margin:6px 0;font-size:13.5px;white-space:pre-line;overflow-wrap:anywhere}
+.ni footer{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+.ni a{color:var(--accent);font-weight:650;text-decoration:none}.ni a:hover{text-decoration:underline}
+.nmore{margin-top:8px}.nchk>div{margin:4px 0;font-size:13px}
+
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(4,7,16,.7)}
 .gate[hidden]{display:none}.gate form{width:min(520px,92vw);padding:26px 28px;display:grid;gap:12px}
@@ -254,14 +274,15 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="front">Front</button><button role="tab" data-tab="alloc">Allocation &amp; Risk</button>
   <button role="tab" data-tab="perf">Performance</button><button role="tab" data-tab="val">Valuation board</button>
-  <button role="tab" data-tab="hold">Holdings</button><span class="ink"></span>
+  <button role="tab" data-tab="hold">Holdings</button><button role="tab" data-tab="news">News</button><span class="ink"></span>
 </nav>
 <main>
   <section class="pane" data-pane="front"></section><section class="pane" data-pane="alloc"></section>
   <section class="pane" data-pane="perf"></section><section class="pane" data-pane="val"></section>
-  <section class="pane" data-pane="hold"></section>
+  <section class="pane" data-pane="hold"></section><section class="pane" data-pane="news"></section>
 </main>
 </div>
+<script id="cockpit-news" type="application/json"></script>
 <script id="cockpit-data" type="application/json"></script>
 <script>window.__cockpit = function(){
 (function(){
@@ -269,9 +290,9 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 const DATA = JSON.parse(document.getElementById('cockpit-data').textContent);
 const PAL = {"series": ["#0072B2", "#D55E00", "#A276FC", "#009E73", "#F0E442", "#56B4E9", "#E69F00"], "status": {"GOOD": "#7AFFBF", "WATCH": "#D3C0B7", "BAD": "#FE6AB2", "NEUTRAL": "#EDFEFF"}, "accent": "#56B4E9", "page": "#070a14", "ink": "#eef2ff", "ink2": "#a9b4d6", "ink3": "#7d89ad", "card": "rgba(8,14,32,.36)", "card_b": "rgba(120,170,255,.22)", "grid": "rgba(160,180,255,.10)", "grid2": "rgba(160,180,255,.24)", "track": "rgba(255,255,255,.08)", "tip": "rgba(14,20,40,.96)"};
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TABS = ['front','alloc','perf','val','hold'];
+const TABS = ['front','alloc','perf','val','hold','news'];
 const TIER = {act:['■','ACT NOW','act'], review:['▲','REVIEW','rev'], fyi:['◇','FYI','fyi']};
-const st = {scope:'All', tab:'front', stale:false, cal:0, range:'1Y', rsort:['rc',-1], hsort:['value',-1]};
+const st = {scope:'All', tab:'front', stale:false, cal:0, range:'1Y', rsort:['rc',-1], hsort:['value',-1], nf:'', nall:{}};
 const S = () => DATA.scopes[st.scope];
 const BAR = DATA.meta.double_bar, TODAY = DATA.meta.today;
 // Live data (Phase 4) vs the indicative prototype: the captions below that only made sense on
@@ -835,6 +856,84 @@ function hold(s){
   return card('Holdings', `<div id="htab">${holdTable(s)}</div>`, {aside:`${s.holdings.length} lines · click a row to open it · a name held in both accounts shows as two rows; weights and bands still aggregate by ticker`});
 }
 
+/* ------------------------------ NEWS (NEWS-FEED C1) ------------------------------ */
+// news.json is its OWN file, never part of DATA: the public loader fetches it beside data.json
+// (a failure there only empties this tab) and the local build embeds the local copy. Every post
+// is outside text, so all of it is escaped and only http(s) links are kept. The tab is not split
+// by account. State is shown by glyph + word + border style, never by hue alone.
+const NEWS_SCHEMA = 'news/0.1';
+const NEWS = (() => {
+  try{ const el = document.getElementById('cockpit-news'), t = el ? el.textContent.trim() : '';
+    if(!t) return null;
+    const n = JSON.parse(t); return n && n.schema === NEWS_SCHEMA ? n : {bad: String(n && n.schema)}; }
+  catch(e){ return {bad: 'unreadable'}; } })();
+const NEWS_OK = !!NEWS && !NEWS.bad, NI = {};
+if(NEWS_OK) NEWS.items.forEach(i => { NI[i.id] = i; });
+const UKT = {timeZone: 'Europe/London'};
+const nTime = s => { const d = new Date(s);
+  return d.toLocaleDateString('en-GB', Object.assign({weekday:'short', day:'numeric', month:'short'}, UKT))
+    + ' · ' + d.toLocaleTimeString('en-GB', Object.assign({hour:'2-digit', minute:'2-digit'}, UKT)); };
+const ago = s => { const h = (Date.now() - Date.parse(s)) / 36e5;
+  return h < 1 ? Math.max(1, Math.round(h * 60)) + ' min ago' : h < 48 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' days ago'; };
+const NBADGE = {good:['●','st-good'], act:['■','t-act'], rev:['▲','t-rev'], fyi:['◇','t-fyi']};
+const nbadge = (k, w) => `<span class="tb ${NBADGE[k][1]}"><i>${NBADGE[k][0]}</i> ${esc(w)}</span>`;
+const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
+const host = u => { try{ return new URL(u).hostname.replace(/^www\./, ''); }catch(e){ return 'link'; } };
+// "matched by" wording per rule: the term is the alias/keyword file's own entry
+const RULEW = {cashtag:'cashtag', ticker:'ticker', name:'name', name_cased:'name', domain:'link to', macro:'keyword', macro_cased:'keyword'};
+const byTerm = g => ['cashtag', 'ticker', 'domain'].includes(g.rule) ? g.term : '“' + g.term + '”';
+function newsState(){
+  if(!NEWS) return ['fyi', 'NEWS NOT LOADED', 'news.json could not be read. Nothing else on the cockpit depends on it.'];
+  if(NEWS.bad) return ['fyi', 'NEWS FORMAT CHANGED', `This page reads ${NEWS_SCHEMA}, but news.json is ${NEWS.bad}. Rebuild the page (build_cockpit_v2.py).`];
+  const m = NEWS.meta, lim = DATA.meta.stale_after_h || 36;
+  if(!m.feeds.length) return ['fyi', 'NO SOURCES YET', 'No Discord channel is connected yet. Posts appear from the first sync after a source is added.'];
+  if(!m.last_sync) return ['rev', 'NOT SYNCED YET', 'Sources are registered but none has synced yet.'];
+  const h = (Date.now() - Date.parse(m.last_sync)) / 36e5;
+  return h > lim ? ['act', 'STALE', `Last sync ${nTime(m.last_sync)}, ${ago(m.last_sync)} (limit ${lim} h). Is the laptop on? See .tmp/logs/news_morning.log.`]
+    : ['good', 'FRESH', `Last sync ${nTime(m.last_sync)} · ${ago(m.last_sync)}`];
+}
+function newsItem(i, sec){
+  const tags = i.tags.filter(g => g.section === sec);
+  const lab = g => g.kind === 'topic' ? ((NEWS.topics[g.key] || {}).label || g.key) : g.key;
+  const body = i.text || i.headline || '', cut = body.length > 360, src = safeUrl(i.url);
+  const links = (i.links || []).map(safeUrl).filter(Boolean).slice(0, 3)
+    .map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`).join('');
+  return `<article class="ni"><header><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time>
+    ${tags.map(g => `<span class="nk">${esc(lab(g))}</span><span class="nby" title="every rule that fired: ${esc(g.via.join(' · '))}">by ${esc(RULEW[g.rule] || g.rule)} ${esc(byTerm(g))}</span>`).join('')}</header>
+    ${i.headline && i.text ? `<b class="nh">${esc(i.headline)}</b>` : ''}<p>${esc(cut ? body.slice(0, 360) + '…' : body)}</p>
+    <footer>${src ? `<a class="nsrc" href="${esc(src)}" target="_blank" rel="noopener noreferrer">${esc(i.feed_label)} ↗</a>` : `<span>${esc(i.feed_label)}</span>`}
+      <span class="muted">${esc(i.author)}</span>${links}${cut || i.truncated ? '<span class="muted">· cut short: the full post is at the source</span>' : ''}</footer></article>`;
+}
+const NSEC = [['portfolio', 'Portfolio', 'held in either account'], ['watchlist', 'Watchlist', 'watched, not held'],
+              ['macro', 'Macro', 'rates · inflation · jobs · FX · oil · LatAm']];
+const NCAP = 30;
+function newsBody(){
+  const pick = i => !st.nf || i.tickers.includes(st.nf) || i.topics.includes(st.nf);
+  return `<div class="g3 news3">${NSEC.map(([k, title, sub]) => {
+    const items = NEWS.sections[k].map(id => NI[id]).filter(Boolean).filter(pick), shown = st.nall[k] ? items : items.slice(0, NCAP);
+    const body = items.length ? shown.map(i => newsItem(i, k)).join('')
+        + (items.length > shown.length ? `<button class="ghost nmore" data-nall="${k}">▾ Show all ${items.length}</button>` : '')
+      : `<div class="kempty">◇ ${st.nf ? 'Nothing for this filter' : 'No ' + title.toLowerCase() + ' posts'} in the last ${NEWS.meta.window_days} days.</div>`;
+    return card(`${title} · ${items.length}`, body, {aside: sub});
+  }).join('')}</div>`;
+}
+function newsFilter(){
+  const u = NEWS.universe, rank = k => (u[k] || {}).section === 'portfolio' ? 0 : 1;
+  const tk = Object.keys(NEWS.by_ticker).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const chip = (k, lab, n) => `<button class="nf" data-nf="${esc(k)}" aria-pressed="${st.nf === k}">${st.nf === k ? '✓ ' : ''}${esc(lab)} <small>${n}</small></button>`;
+  return `<span class="lbl">Filter</span>${chip('', 'All', NEWS.items.length)}${tk.map(k => chip(k, k, NEWS.by_ticker[k].length)).join('')}`
+    + Object.keys(NEWS.by_topic).map(k => chip(k, (NEWS.topics[k] || {}).label || k, NEWS.by_topic[k].length)).join('');
+}
+function news(){
+  const [k, w, msg] = newsState(), m = NEWS_OK ? NEWS.meta : null;
+  const strip = `<section class="card strip nstrip rise">${nbadge(k, w)}<span>${esc(msg)}</span>${m ? `<span class="sp"></span><span class="muted">${m.matched} matched of ${m.window_posts} posts · last ${m.window_days} days · ${m.feeds.length} source${m.feeds.length === 1 ? '' : 's'} · not split by account</span>` : ''}</section>`;
+  if(!m) return strip;
+  const checks = m.errors.map(e => `<div>${nbadge('act', 'TERM FILE')} ${esc(e)}</div>`).concat(m.warnings.map(x => `<div>${nbadge('rev', 'CHECK')} ${esc(x)}</div>`)).join('');
+  const feeds = m.feeds.length ? card('Sources', `<table class="tbl"><thead><tr><th>Source</th><th>Last post</th><th>Last sync</th><th class="n">Posts · ${m.window_days} d</th><th class="n">Matched</th></tr></thead><tbody>${m.feeds.map(f => `<tr><td><b>${esc(f.label)}</b><small>${esc(f.source)}</small></td><td>${f.last_post ? esc(nTime(f.last_post)) : '<span class="muted">–</span>'}</td><td>${f.last_sync ? esc(ago(f.last_sync)) : '<span class="muted">–</span>'}</td><td class="n">${f.window_posts}</td><td class="n">${f.matched}</td></tr>`).join('')}</tbody></table>`, {aside: 'every channel the store has heard from'}) : '';
+  return strip + (checks ? card('Matcher checks', `<div class="nchk">${checks}</div>`, {aside: 'aliases.csv · macro_keywords.csv'}) : '')
+    + (m.matched ? `<div class="nfs" id="nfbar">${newsFilter()}</div>` : '') + `<div id="nbody">${newsBody()}</div>` + feeds;
+}
+
 /* ------------------------------ living background ------------------------------ */
 // Decorative only, never data. A perspective dotted wave carrying a glowing node
 // mesh (the network-grid look), plus drifting light streaks. It moves gently; the
@@ -926,7 +1025,7 @@ function hold(s){
 })();
 
 /* ------------------------------ shell ------------------------------ */
-const RENDER = {front, alloc, perf, val, hold};
+const RENDER = {front, alloc, perf, val, hold, news};
 let lastTab = 'front';
 function countUps(root){ if(RM) return; root.querySelectorAll('[data-count]').forEach(e => { const to = +e.dataset.count, f = FMT[e.dataset.fmt || 'int'], t0 = performance.now(), D = 1000;
   const step = t => { const k = Math.min(1, (t - t0) / D); e.textContent = f(to * (1 - Math.pow(1 - k, 3))); if(k < 1) requestAnimationFrame(step); else e.textContent = f(to); };
@@ -957,7 +1056,9 @@ function chrome(){
   document.querySelector('[data-act=stale]').setAttribute('aria-pressed', st.stale);
 }
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],th[data-sort],tr.hr'); if(!t) return;
+  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],th[data-sort],tr.hr'); if(!t) return;
+  if('nf' in t.dataset){ st.nf = t.dataset.nf; document.getElementById('nfbar').innerHTML = newsFilter(); document.getElementById('nbody').innerHTML = newsBody(); return; }
+  if(t.dataset.nall){ st.nall[t.dataset.nall] = true; document.getElementById('nbody').innerHTML = newsBody(); return; }
   if(t.dataset.tab){ st.tab = t.dataset.tab; render(); }
   else if(t.dataset.scope){ st.scope = t.dataset.scope; st.cal = 0; render(); }
   else if(t.dataset.act === 'stale'){ st.stale = !st.stale; chrome(); render(); }
@@ -1013,8 +1114,10 @@ function freshness(d, s){
 async function boot(){
   const repo = read(RKEY) || CFG.repo, tok = read(KEY);
   if(!LOCAL && (!repo || !tok)) return ask();
-  let data, status;
-  try{ [data, status] = await Promise.all([get(repo, tok, 'data.json'), get(repo, tok, 'status.json').catch(() => null)]); }
+  let data, status, news;
+  // news.json (NEWS-FEED C3) is its own file: a missing or failed one only empties the News tab
+  try{ [data, status, news] = await Promise.all([get(repo, tok, 'data.json'), get(repo, tok, 'status.json').catch(() => null),
+                                                 get(repo, tok, 'news.json').catch(() => null)]); }
   catch(e){ const c = e.message;
     return ask(c === '401' || c === '403' ? 'GitHub refused that token (expired, or not scoped to this repo). Paste a fresh read-only token.'
       : c === '404' ? `Nothing at ${repo}/data.json. Check the repo name, or whether the nightly publish has run yet.`
@@ -1022,6 +1125,7 @@ async function boot(){
   if(data.schema !== CFG.schema) return ask(`This page reads ${CFG.schema} but the data is ${data.schema}. If tonight's build just changed it, GitHub Pages can lag a few minutes: hard-refresh (Ctrl+F5). Still wrong after that? Rebuild the shell.`);
   freshness(data, status);
   $('cockpit-data').textContent = JSON.stringify(data);
+  $('cockpit-news').textContent = news ? JSON.stringify(news) : '';
   $('gate').hidden = true;
   window.__cockpit();
 }
