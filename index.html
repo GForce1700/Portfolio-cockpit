@@ -247,6 +247,38 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 .nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:5px 0;border-bottom:1px dotted var(--grid);font-size:13px}
 .nm time{font-weight:700;color:var(--ink2);font-size:12px;white-space:nowrap}.nm .nmt{flex:1 1 420px;min-width:0;overflow-wrap:anywhere}
 .nm a{color:var(--accent);font-weight:650;text-decoration:none;white-space:nowrap}.nm a:hover{text-decoration:underline}
+/* ---- post popup (George, 29 Nov 2026): any post opens whole in a modal; outside click / ✕ / Esc closes ---- */
+.ni{margin:0 -8px;padding-left:8px;padding-right:8px}
+[data-npost]{cursor:pointer;border-radius:8px;transition:background .2s}
+[data-npost]:hover{background:rgba(var(--acc),.07)}
+[data-npost]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nopen{font-weight:750;color:var(--ink);white-space:nowrap;border-bottom:1px dotted var(--ink2)}
+html.npop-lock{overflow:hidden;scrollbar-gutter:stable}
+.npop{padding:0;border:1px solid var(--card-b);border-radius:var(--r);background:#0b1226;color:var(--ink);
+  width:min(800px,92vw);max-width:92vw;max-height:88vh;box-shadow:var(--glow);overflow:hidden}
+.npop[open]{display:flex;flex-direction:column;animation:rise .35s var(--ease)}
+.npop::backdrop{background:rgba(3,5,12,.74);backdrop-filter:blur(3px)}
+.npop-hd{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:start;padding:14px 18px 12px;border-bottom:1px solid var(--grid)}
+.npop-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.npop-meta time{font-weight:700;color:var(--ink2);margin-right:4px}
+.npop-hd h3{grid-column:1/-1;margin:0;font-size:15px;font-weight:750}
+.npop-x{font:inherit;font-size:12.5px;font-weight:750;color:var(--ink);background:rgba(255,255,255,.05);border:1.5px solid var(--ink2);
+  border-radius:9px;padding:5px 11px;cursor:pointer}
+.npop-x:hover{border-color:var(--accent)}
+.npop-bd{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 20px 20px;font-size:14.5px;line-height:1.6}
+.npop-tx{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.npop a{color:var(--accent);font-weight:650;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.npop h4{margin:18px 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.npop-img{display:grid;gap:12px;margin:4px 0 6px}
+.npop-img>a{display:block;border:1px solid var(--card-b);border-radius:10px;overflow:hidden;background:rgba(255,255,255,.03);line-height:0}
+.npop-img img{display:block;max-width:100%;max-height:72vh;height:auto;margin:0 auto}
+.npop-gone{padding:12px 14px;font-size:13px;line-height:1.5;color:var(--ink2);border:1.5px dashed var(--ink3);border-radius:10px}
+.npop-emb{border-left:3px solid var(--grid2);padding:4px 0 4px 12px;margin:0 0 12px}
+.npop-emb p{margin:4px 0 0;font-size:13.5px;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.npop-ln{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:13.5px}
+.npop-ln small{display:block;color:var(--ink3);font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+.npop-ft{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:11px 18px;border-top:1px solid var(--grid);font-size:12.5px}
+.npop-ft .sp{flex:1}
 
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(4,7,16,.7)}
@@ -898,17 +930,24 @@ function newsState(){
   return h > lim ? ['act', 'STALE', `Last sync ${nTime(m.last_sync)}, ${ago(m.last_sync)} (limit ${lim} h). Is the laptop on? See .tmp/logs/news_morning.log.`]
     : ['good', 'FRESH', `Last sync ${nTime(m.last_sync)} · ${ago(m.last_sync)}`];
 }
+const ntag = g => `<span class="nk">${esc(g.kind === 'topic' ? ((NEWS.topics[g.key] || {}).label || g.key) : g.key)}</span><span class="nby" title="every rule that fired: ${esc(g.via.join(' · '))}">by ${esc(RULEW[g.rule] || g.rule)} ${esc(byTerm(g))}</span>`;
+const ext = (u, lab) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${lab}</a>`;   // lab: already-escaped HTML
+const isImg = a => /^image\//i.test(a.type || '') || /\.(png|jpe?g|gif|webp|avif)$/i.test(a.name || '');
+const nAtt = i => (i.attachments || []).filter(a => safeUrl(a.url));
+// The "click for more" cue on a post: glyph + words + dotted underline, never hue alone.
+function nCue(i, cut){
+  const n = nAtt(i).filter(isImg).length, f = nAtt(i).length - n;
+  return `<span class="nopen">▸ ${cut || i.truncated ? 'Read the full post' : 'Open'}${n ? ` · ▣ ${n} image${n > 1 ? 's' : ''}` : ''}${f ? ` · 📎 ${f} file${f > 1 ? 's' : ''}` : ''}</span>`;
+}
 function newsItem(i, sec){
   const tags = i.tags.filter(g => g.section === sec);
-  const lab = g => g.kind === 'topic' ? ((NEWS.topics[g.key] || {}).label || g.key) : g.key;
   const body = i.text || i.headline || '', cut = body.length > 360, src = safeUrl(i.url);
-  const links = (i.links || []).map(safeUrl).filter(Boolean).slice(0, 3)
-    .map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`).join('');
-  return `<article class="ni"><header><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time>
-    ${tags.map(g => `<span class="nk">${esc(lab(g))}</span><span class="nby" title="every rule that fired: ${esc(g.via.join(' · '))}">by ${esc(RULEW[g.rule] || g.rule)} ${esc(byTerm(g))}</span>`).join('')}</header>
+  const links = (i.links || []).map(safeUrl).filter(Boolean).slice(0, 3).map(u => ext(u, esc(host(u)) + ' ↗')).join('');
+  return `<article class="ni" data-npost="${esc(i.id)}" tabindex="0" title="Open this post"><header><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time>
+    ${tags.map(ntag).join('')}</header>
     ${i.headline && i.text ? `<b class="nh">${esc(i.headline)}</b>` : ''}<p>${esc(cut ? body.slice(0, 360) + '…' : body)}</p>
     <footer>${src ? `<a class="nsrc" href="${esc(src)}" target="_blank" rel="noopener noreferrer">${esc(i.feed_label)} ↗</a>` : `<span>${esc(i.feed_label)}</span>`}
-      <span class="muted">${esc(i.author)}</span>${links}${cut || i.truncated ? '<span class="muted">· cut short: the full post is at the source</span>' : ''}</footer></article>`;
+      <span class="muted">${esc(i.author)}</span>${links}${nCue(i, cut)}</footer></article>`;
 }
 const NSEC = [['portfolio', 'Portfolio', 'held in either account'], ['watchlist', 'Watchlist', 'watched, not held'],
               ['macro', 'Macro', 'rates · inflation · jobs · FX · oil · LatAm']];
@@ -938,13 +977,73 @@ function holdNews(ticker){
   const ids = NEWS.by_ticker[ticker] || [], items = ids.map(id => NI[id]).filter(Boolean);
   const flag = k === 'good' ? '' : ' ' + nbadge(k, w);
   if(!items.length) return head(flag) + `<div class="muted">◇ No posts on ${esc(ticker)} in the last ${NEWS.meta.window_days} days.</div></div>`;
-  const row = i => { const g = i.tags.find(t => t.key === ticker) || i.tags[0], body = i.text || i.headline || '', src = safeUrl(i.url);
+  const row = i => { const g = i.tags.find(t => t.key === ticker) || i.tags[0], body = i.text || i.headline || '', src = safeUrl(i.url), cut = body.length > 220;
     const also = i.tickers.filter(t => t !== ticker).concat(i.topics.map(t => (NEWS.topics[t] || {}).label || t));
-    return `<div class="nm"><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time><span class="nby" title="every rule that fired: ${esc(g.via.join(' · '))}">by ${esc(RULEW[g.rule] || g.rule)} ${esc(byTerm(g))}</span>
-      <span class="nmt">${esc(body.length > 220 ? body.slice(0, 220) + '…' : body)}</span>
-      ${src ? `<a href="${esc(src)}" target="_blank" rel="noopener noreferrer">${esc(i.feed_label)} ↗</a>` : `<span class="muted">${esc(i.feed_label)}</span>`}${also.length ? `<small class="muted">also ${esc(also.join(', '))}</small>` : ''}</div>`; };
+    return `<div class="nm" data-npost="${esc(i.id)}" tabindex="0" title="Open this post"><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time><span class="nby" title="every rule that fired: ${esc(g.via.join(' · '))}">by ${esc(RULEW[g.rule] || g.rule)} ${esc(byTerm(g))}</span>
+      <span class="nmt">${esc(cut ? body.slice(0, 220) + '…' : body)}</span>
+      ${src ? `<a href="${esc(src)}" target="_blank" rel="noopener noreferrer">${esc(i.feed_label)} ↗</a>` : `<span class="muted">${esc(i.feed_label)}</span>`}${also.length ? `<small class="muted">also ${esc(also.join(', '))}</small>` : ''}${nCue(i, cut)}</div>`; };
   return head(flag) + items.slice(0, HNEWS).map(row).join('')
     + `<button class="ghost nmore" data-newsgo="${esc(ticker)}">${items.length > HNEWS ? `All ${items.length}` : 'Open'} on the News tab →</button></div>`;
+}
+/* ---- post popup (George, 29 Nov 2026) ----
+   Click any post (News tab or a Holdings news strip) and it opens whole in a modal over the page:
+   the full text with its links live, every image, file and link preview, and a link to the source.
+   A click outside, ✕ Close or Esc shuts it, and a long post scrolls inside it. Outbound links open
+   in a new browser tab, since news sites refuse to be shown inside another page. Discord image
+   links last about a day: build_news_json.py re-signs them each morning, and one that has lapsed
+   anyway shows a ◇ note with the source link instead of a broken image. Post text is outside
+   input: linkify() escapes every piece and only ever makes http(s) anchors. */
+const LINKX = /\[([^\]\n]{1,200})\]\(<?(https?:\/\/[^\s)>]+)>?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/[^\s<>()\[\]]+)/g;
+function linkify(s){   // Discord forms: [label](url), <url> (no preview), bare url
+  s = String(s || ''); let out = '', k = 0;
+  for(const m of s.matchAll(LINKX)){
+    let u = m[2] || m[3] || m[4], end = m.index + m[0].length;
+    if(m[4]){ const t = u.match(/[.,;:!?'"’”]+$/); if(t){ u = u.slice(0, -t[0].length); end -= t[0].length; } }   // trailing punctuation stays text
+    out += esc(s.slice(k, m.index)) + ext(u, esc(m[1] || u));
+    k = end;
+  }
+  return out + esc(s.slice(k));
+}
+let NPOP = null, npopFrom = null;
+function npopEl(){
+  if(NPOP) return NPOP;
+  const d = NPOP = document.createElement('dialog');
+  d.className = 'npop'; d.setAttribute('aria-labelledby', 'npop-h'); document.body.appendChild(d);
+  let downOut = false;   // close only on a click that STARTED outside (a text drag ending outside doesn't)
+  d.addEventListener('pointerdown', e => { downOut = e.target === d; });
+  d.addEventListener('click', e => { if((e.target === d && downOut) || e.target.closest('[data-npx]')) d.close(); });
+  d.addEventListener('close', () => { document.documentElement.classList.remove('npop-lock'); d.innerHTML = '';
+    if(npopFrom && npopFrom.isConnected) npopFrom.focus({preventScroll: true}); npopFrom = null; });
+  d.addEventListener('error', e => {   // capture: an image's error event doesn't bubble
+    const im = e.target; if(!im || im.tagName !== 'IMG') return;
+    const box = document.createElement('div'), s = d.dataset.src;
+    box.className = 'npop-gone';
+    box.innerHTML = '◇ <b>Image unavailable.</b> Discord image links last about a day and are re-signed each morning; this one has lapsed or was deleted.' + (s ? ' ' + ext(s, 'See it at the source ↗') : '');
+    (im.closest('a') || im).replaceWith(box);
+  }, true);
+  return d;
+}
+function openPost(id, from){
+  const i = NI[id]; if(!i) return;
+  const d = npopEl(), src = safeUrl(i.url), txt = i.text || '';
+  const att = nAtt(i), imgs = att.filter(isImg), files = att.filter(a => !isImg(a));
+  const embs = (i.embeds || []).filter(e => e.title || e.description), links = [...new Set((i.links || []).map(safeUrl).filter(Boolean))];
+  const head = !i.embeds && i.headline ? `<p><b>${esc(i.headline)}</b></p>` : '';   // a news.json from before embeds were carried
+  d.dataset.src = src;
+  d.innerHTML = `<header class="npop-hd"><div class="npop-meta"><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time>${i.tags.map(ntag).join('')}</div>
+      <button type="button" class="npop-x" data-npx autofocus>✕ Close</button>
+      <h3 id="npop-h">${esc(i.feed_label || 'Post')} <span class="muted">· ${esc(i.author)}</span></h3></header>
+    <div class="npop-bd">${head}${txt ? `<p class="npop-tx">${linkify(txt)}</p>` : ''}
+      ${i.truncated ? `<p class="muted">◇ This post is longer than the page carries. ${src ? ext(src, 'The rest is at the source ↗') : ''}</p>` : ''}
+      ${imgs.length ? `<h4>Image${imgs.length > 1 ? 's · ' + imgs.length : ''}</h4><div class="npop-img">${imgs.map(a => ext(a.url, `<img src="${esc(a.url)}" alt="${esc(a.name || 'image')}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`)).join('')}</div>` : ''}
+      ${embs.length ? `<h4>Link preview${embs.length > 1 ? 's' : ''}</h4>` + embs.map(e => `<div class="npop-emb">${e.title ? `<b>${safeUrl(e.url) ? ext(e.url, esc(e.title)) : esc(e.title)}</b>` : ''}${e.description ? `<p>${linkify(e.description)}</p>` : ''}</div>`).join('') : ''}
+      ${files.length ? `<h4>File${files.length > 1 ? 's' : ''}</h4><ul class="npop-ln">${files.map(a => `<li>${ext(a.url, '📎 ' + esc(a.name || host(a.url)) + ' ↗')} <small>${esc((a.type || '').split(';')[0] || 'file')} · the link lasts about a day</small></li>`).join('')}</ul>` : ''}
+      ${links.length ? `<h4>Links in this post · ${links.length}</h4><ul class="npop-ln">${links.map(u => `<li>${ext(u, esc(host(u)) + ' ↗<small>' + esc(u) + '</small>')}</li>`).join('')}</ul>` : ''}
+      ${!txt && !head && !imgs.length && !embs.length && !files.length && !links.length ? '<p class="muted">◇ This post has no text the page carries.</p>' : ''}</div>
+    <footer class="npop-ft">${src ? ext(src, 'Open in Discord ↗') : ''}<span class="sp"></span><span class="muted">Links open in a new tab · Esc or a click outside closes this</span></footer>`;
+  npopFrom = from || null;
+  document.documentElement.classList.add('npop-lock');
+  d.showModal(); d.querySelector('.npop-bd').scrollTop = 0;
 }
 function news(){
   const [k, w, msg] = newsState(), m = NEWS_OK ? NEWS.meta : null;
@@ -1078,7 +1177,9 @@ function chrome(){
   document.querySelector('[data-act=stale]').setAttribute('aria-pressed', st.stale);
 }
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],[data-newsgo],th[data-sort],tr.hr'); if(!t) return;
+  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],[data-newsgo],[data-npost],th[data-sort],tr.hr'); if(!t) return;
+  if(t.dataset.npost){   // a post → its popup; a link inside the card, or a text selection, keeps its own behaviour
+    if(!ev.target.closest('a,button') && !String(getSelection()).trim()) openPost(t.dataset.npost, t); return; }
   if(t.dataset.newsgo){ st.tab = 'news'; st.nf = t.dataset.newsgo; render(); return; }   // C2 → the tab, pre-filtered
   if('nf' in t.dataset){ st.nf = t.dataset.nf; document.getElementById('nfbar').innerHTML = newsFilter(); document.getElementById('nbody').innerHTML = newsBody(); return; }
   if(t.dataset.nall){ st.nall[t.dataset.nall] = true; document.getElementById('nbody').innerHTML = newsBody(); return; }
@@ -1094,6 +1195,8 @@ document.addEventListener('click', ev => {
   else if(t.matches('tr.hr')){ t.classList.toggle('open'); const d = t.nextElementSibling; d.classList.toggle('open');
     const el = d.querySelector('[data-spark]'); if(el && d.classList.contains('open') && !el.dataset.done){ el.dataset.done = 1; Chart.mount(el, sparkOpt(S().holdings[+el.dataset.spark].spark)); } }
 });
+document.addEventListener('keydown', ev => {   // a focused post opens with Enter or Space, like a button
+  const t = ev.target; if((ev.key === 'Enter' || ev.key === ' ') && t && t.dataset && t.dataset.npost){ ev.preventDefault(); openPost(t.dataset.npost, t); } });
 window.addEventListener('resize', moveInk);
 const h = (location.hash || '').replace('#', '').split('-');
 if(TABS.includes(h[0])) st.tab = h[0];
