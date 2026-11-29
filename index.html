@@ -242,6 +242,11 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 .ni footer{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
 .ni a{color:var(--accent);font-weight:650;text-decoration:none}.ni a:hover{text-decoration:underline}
 .nmore{margin-top:8px}.nchk>div{margin:4px 0;font-size:13px}
+.hnews{margin-top:16px;padding-top:12px;border-top:1px solid var(--grid)}
+.hnews h4{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);display:flex;gap:8px;align-items:center}
+.nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:5px 0;border-bottom:1px dotted var(--grid);font-size:13px}
+.nm time{font-weight:700;color:var(--ink2);font-size:12px;white-space:nowrap}.nm .nmt{flex:1 1 420px;min-width:0;overflow-wrap:anywhere}
+.nm a{color:var(--accent);font-weight:650;text-decoration:none;white-space:nowrap}.nm a:hover{text-decoration:underline}
 
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(4,7,16,.7)}
@@ -836,7 +841,8 @@ function detail(r, q, idx){
       <span>Ex-div</span><b>${x ? dNice(x.date) + ' ◇' : '–'}</b><span>Paid</span><b>${p ? dNice(p.date) + ' ◇' : '–'}</b>
       <span>Sector</span><b>${esc(r.sector)}</b><span>Region</span><b>${esc(r.region)} ◇</b></div></div>
     <div><h4>Valuation · triggers</h4>${r.implied_cagr != null ? `<div>Implied 5y CAGR <b>${pct(r.implied_cagr)}</b> ${r.implied_cagr >= BAR ? '● clears' : '▲ fails'} the bar · valued ${dShort(r.val_date)}</div>` : `<div class="muted">${r.val_date ? `Valued ${dShort(r.val_date)} · ◇ no 5-year base value — re-run /valuation` : 'No valuation snapshot.'}</div>`}<div style="margin-top:6px;font-size:13px">${trig}</div></div>
-    <div><h4>Queue</h4>${q ? q.signals.map(g => `<div style="margin-bottom:6px">${tb(g.tier,true)} ${esc(g.what)}<br><small class="muted">First action: ${esc(g.action)}</small></div>`).join('') : '<span class="muted">No queue items.</span>'}</div></div>`;
+    <div><h4>Queue</h4>${q ? q.signals.map(g => `<div style="margin-bottom:6px">${tb(g.tier,true)} ${esc(g.what)}<br><small class="muted">First action: ${esc(g.action)}</small></div>`).join('') : '<span class="muted">No queue items.</span>'}</div></div>
+    ${holdNews(r.ticker)}`;
 }
 function holdTable(s){
   const qmap = {}; queueFor(s).forEach(i => { if(i.kind === 'holding') qmap[i.key] = i; });
@@ -923,6 +929,22 @@ function newsFilter(){
   const chip = (k, lab, n) => `<button class="nf" data-nf="${esc(k)}" aria-pressed="${st.nf === k}">${st.nf === k ? '✓ ' : ''}${esc(lab)} <small>${n}</small></button>`;
   return `<span class="lbl">Filter</span>${chip('', 'All', NEWS.items.length)}${tk.map(k => chip(k, k, NEWS.by_ticker[k].length)).join('')}`
     + Object.keys(NEWS.by_topic).map(k => chip(k, (NEWS.topics[k] || {}).label || k, NEWS.by_topic[k].length)).join('');
+}
+// C2: the Holdings drill-down's news strip, the latest posts on one ticker (any account).
+const HNEWS = 5;
+function holdNews(ticker){
+  const [k, w] = newsState(), head = t => `<div class="hnews"><h4>News · last ${NEWS_OK ? NEWS.meta.window_days : 30} days${t}</h4>`;
+  if(!NEWS_OK || !NEWS.meta.feeds.length) return head('') + `<div class="muted">${nbadge(k, w)} ${k === 'fyi' && NEWS_OK ? 'Posts appear here once a source is connected.' : 'The rest of this row is unaffected.'}</div></div>`;
+  const ids = NEWS.by_ticker[ticker] || [], items = ids.map(id => NI[id]).filter(Boolean);
+  const flag = k === 'good' ? '' : ' ' + nbadge(k, w);
+  if(!items.length) return head(flag) + `<div class="muted">◇ No posts on ${esc(ticker)} in the last ${NEWS.meta.window_days} days.</div></div>`;
+  const row = i => { const g = i.tags.find(t => t.key === ticker) || i.tags[0], body = i.text || i.headline || '', src = safeUrl(i.url);
+    const also = i.tickers.filter(t => t !== ticker).concat(i.topics.map(t => (NEWS.topics[t] || {}).label || t));
+    return `<div class="nm"><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time><span class="nby" title="every rule that fired: ${esc(g.via.join(' · '))}">by ${esc(RULEW[g.rule] || g.rule)} ${esc(byTerm(g))}</span>
+      <span class="nmt">${esc(body.length > 220 ? body.slice(0, 220) + '…' : body)}</span>
+      ${src ? `<a href="${esc(src)}" target="_blank" rel="noopener noreferrer">${esc(i.feed_label)} ↗</a>` : `<span class="muted">${esc(i.feed_label)}</span>`}${also.length ? `<small class="muted">also ${esc(also.join(', '))}</small>` : ''}</div>`; };
+  return head(flag) + items.slice(0, HNEWS).map(row).join('')
+    + `<button class="ghost nmore" data-newsgo="${esc(ticker)}">${items.length > HNEWS ? `All ${items.length}` : 'Open'} on the News tab →</button></div>`;
 }
 function news(){
   const [k, w, msg] = newsState(), m = NEWS_OK ? NEWS.meta : null;
@@ -1056,7 +1078,8 @@ function chrome(){
   document.querySelector('[data-act=stale]').setAttribute('aria-pressed', st.stale);
 }
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],th[data-sort],tr.hr'); if(!t) return;
+  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],[data-newsgo],th[data-sort],tr.hr'); if(!t) return;
+  if(t.dataset.newsgo){ st.tab = 'news'; st.nf = t.dataset.newsgo; render(); return; }   // C2 → the tab, pre-filtered
   if('nf' in t.dataset){ st.nf = t.dataset.nf; document.getElementById('nfbar').innerHTML = newsFilter(); document.getElementById('nbody').innerHTML = newsBody(); return; }
   if(t.dataset.nall){ st.nall[t.dataset.nall] = true; document.getElementById('nbody').innerHTML = newsBody(); return; }
   if(t.dataset.tab){ st.tab = t.dataset.tab; render(); }
