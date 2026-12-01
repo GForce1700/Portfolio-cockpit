@@ -253,17 +253,24 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 .nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:5px 0;border-bottom:1px dotted var(--grid);font-size:13px}
 .nm time{font-weight:700;color:var(--ink2);font-size:12px;white-space:nowrap}.nm .nmt{flex:1 1 420px;min-width:0;overflow-wrap:anywhere}
 .nm a{color:var(--accent);font-weight:650;text-decoration:none;white-space:nowrap}.nm a:hover{text-decoration:underline}
-/* ---- Headline news (George, 1 Dec 2026): JKR's buys and sells, boxed above all the other news.
-   A double border + the ★ HEADLINE NEWS words mark the box; actions are words + arrow glyph + border
-   style (solid BUYING, dashed SELLING, double NEW HOLDING), never hue alone. ---- */
-.hlbox{border:3px double var(--ink2)}
-.hlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;align-items:start}
-.hlgrid .ni.hli{margin:0;border:1px dotted var(--ink3);border-radius:10px;padding:10px 12px}
-.hli header small{margin-left:2px}
-.hlacts{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:7px;font-size:12px}
-.hla{font-weight:800;font-size:11px;letter-spacing:.06em;color:var(--ink);border:1.5px solid var(--ink);border-radius:6px;padding:0 6px;white-space:nowrap}
-.hla.sell{border-style:dashed}.hla.new{border:3px double var(--ink);padding:0 5px}
-.hlm{font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--ink2);text-transform:uppercase}
+/* ---- JKR trades bar (George, 1 Dec 2026): a slim bar above all the other news, one line per trade
+   post: when, and what the trade was. A double border + the "★ JKR TRADES" words mark it; BUY/SELL
+   are words + arrow + border style (solid BUY, dashed SELL), never hue alone. ---- */
+.hlbar{display:flex;align-items:flex-start;gap:16px;padding:9px 18px;margin-bottom:16px;border:3px double var(--ink2)}
+.hlbar:hover{transform:none}
+.hlb-l{display:flex;flex-direction:column;padding:3px 16px 3px 0;border-right:1px solid var(--grid);white-space:nowrap}
+.hlb-l b{font-size:11px;letter-spacing:.08em;font-weight:800;color:var(--ink)}
+.hlb-l small{font-size:11px;color:var(--ink3)}
+.hlb-rows{flex:1;min-width:0}
+.hlr{display:flex;gap:14px;align-items:baseline;padding:2px 6px;margin:0 -6px;font-size:13px;white-space:nowrap}
+.hlr time{flex:none;width:122px;font-weight:700;color:var(--ink2);font-size:12px}
+.hlx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hla{font-weight:800;font-size:10.5px;letter-spacing:.06em;color:var(--ink);border:1.5px solid var(--ink);border-radius:5px;padding:0 5px;margin:0 5px 0 2px;white-space:nowrap}
+.hla.sell{border-style:dashed}.hla.new{border:3px double var(--ink);padding:0 4px}
+.hlmore{font:inherit;font-size:12px;font-weight:700;color:var(--ink2);background:none;border:0;padding:3px 0 0;cursor:pointer}
+.hlmore:hover{color:var(--ink);text-decoration:underline}
+@media (max-width:640px){.hlbar{flex-direction:column;gap:6px}.hlb-l{flex-direction:row;gap:8px;border-right:0;padding:0}
+  .hlr{flex-wrap:wrap;gap:0 10px;white-space:normal;padding:4px 6px}.hlr time{width:auto}.hlx{flex-basis:100%;overflow:visible}}
 /* ---- post popup (George, 29 Nov 2026): any post opens whole in a modal; outside click / ✕ / Esc closes ---- */
 .ni{margin:0 -8px;padding-left:8px;padding-right:8px}
 [data-npost]{cursor:pointer;border-radius:8px;transition:background .2s}
@@ -346,7 +353,7 @@ const PAL = {"series": ["#0072B2", "#D55E00", "#A276FC", "#009E73", "#F0E442", "
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TABS = ['front','alloc','perf','val','hold','news'];
 const TIER = {act:['■','ACT NOW','act'], review:['▲','REVIEW','rev'], fyi:['◇','FYI','fyi']};
-const st = {scope:'All', tab:'front', stale:false, cal:0, range:'1Y', rsort:['rc',-1], hsort:['value',-1], nf:'', nall:{}};
+const st = {scope:'All', tab:'front', stale:false, cal:0, range:'1Y', rsort:['rc',-1], hsort:['value',-1], nf:'', nall:{}, hlall:false};
 const S = () => DATA.scopes[st.scope];
 const BAR = DATA.meta.double_bar, TODAY = DATA.meta.today;
 // Live data (Phase 4) vs the indicative prototype: the captions below that only made sense on
@@ -1030,31 +1037,38 @@ function newsBody(){
     return card(`${title} · ${items.length}`, body, {aside: sub});
   }).join('')}</div>`;
 }
-/* ---- Headline news (George, 1 Dec 2026): "any news on JKR's buys and sells ... 'headline news' in a
-   box above all the other news ... should only exist if it has a post and should only ever show posts
-   within the last 2 weeks." news.json's `headline` (execution/news/news_trades.py) holds every trade
-   JKR posted in the 14 days before its build, held name or not. news.json is rebuilt only on
-   ⟳ Refresh news, so the page applies the 14 days again against this browser's clock: a file built
-   last week can't keep an older trade up. No trade in the window means no box at all. The ticker
-   filter doesn't touch it. Actions and George's names are words (+ glyph + border style), never hue. */
+/* ---- JKR trades bar (George, 1 Dec 2026): "any news on JKR's buys and sells ... 'headline news' ...
+   above all the other news ... should only exist if it has a post and should only ever show posts
+   within the last 2 weeks", then, the same day: "only actually needs to tell me: 1. that it is a JKR
+   trade, 2 when it was posted, 3 what the trade was ... It should be a sleek bar at the top".
+   news.json's `headline` (execution/news/news_trades.py) holds every trade JKR posted in the 14 days
+   before its build, each with its `legs`: the trades in JKR's own words, his commentary cut away.
+   One line per post (time + legs), the newest HLSHOW, "▾ N more" for the rest; the full post is a
+   click away in the popup. news.json is rebuilt only on ⟳ Refresh news, so the page applies the
+   14 days again on this browser's clock. No trade in the window means no bar at all. */
 const HLACT = {buy: ['↑ BUYING', ''], sell: ['↓ SELLING', 'sell'], new: ['✦ NEW HOLDING', 'new']};
-const hlAct = a => { const [w, c] = HLACT[a] || [String(a).toUpperCase(), '']; return `<span class="hla ${c}">${esc(w)}</span>`; };
-const HLCUT = 420;
+const hlAct = a => { const [w, c] = HLACT[a] || [String(a).toUpperCase(), '']; return `<span class="hla ${c}">${esc(w)}</span>`; };   // the popup's header
+const HLSHOW = 3;
 function hlItems(){
   const h = NEWS_OK && NEWS.headline; if(!h || !Array.isArray(h.items)) return [];
   const from = Date.now() - h.window_days * 864e5;
   return h.items.filter(i => Date.parse(i.posted) >= from);
 }
-function headlineBox(){
+function hlLine(i){   // consecutive legs with the same act share one BUY / SELL word: "↑ BUY Sofi · Sea · Fonix (5% add)"
+  const legs = Array.isArray(i.legs) && i.legs.length ? i.legs : [{act: (i.actions || ['buy'])[0], text: (i.text || '').split('\n')[0] || 'details in the post'}];
+  let out = '', prev = null;
+  legs.forEach(l => { const s = l.act === 'sell';
+    out += l.act === prev ? ' · ' : `${prev ? ' ' : ''}<b class="hla${s ? ' sell' : ''}">${s ? '↓ SELL' : '↑ BUY'}</b>`;
+    out += esc(l.text); prev = l.act; });
+  return out;
+}
+function headlineBar(){
   const items = hlItems(); if(!items.length) return '';
-  const u = NEWS.universe, mine = i => i.tickers.map(t => `<span class="nk">${esc(t)}</span><small class="hlm">${(u[t] || {}).section === 'portfolio' ? 'held' : 'watch'}</small>`).join('');
-  const row = i => { const body = i.text || '', cut = body.length > HLCUT, src = safeUrl(i.url);
-    return `<article class="ni hli" data-npost="${esc(i.id)}" tabindex="0" title="Open this post"><header><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time><small class="muted">${esc(ago(i.posted))}</small></header>
-      <div class="hlacts">${i.actions.map(hlAct).join('')}${i.tickers.length ? `<span class="hlm">· yours:</span>${mine(i)}` : ''}</div>
-      <p>${body ? esc(cut ? body.slice(0, HLCUT) + '…' : body) : '<span class="muted">◇ The trades are in the post itself: open it.</span>'}</p>
-      <footer>${src ? `<a class="nsrc" href="${esc(src)}" target="_blank" rel="noopener noreferrer">${esc(i.feed_label)} ↗</a>` : `<span>${esc(i.feed_label)}</span>`}${nCue(i, cut)}</footer></article>`; };
-  return card(`★ Headline news · ${esc(NEWS.headline.label)} · ${items.length}`, `<div class="hlgrid">${items.map(row).join('')}</div>`,
-    {cls: 'hlbox', aside: `last ${NEWS.headline.window_days} days · every trade he posts, newest first · your names marked held / watch`});
+  const shown = st.hlall ? items : items.slice(0, HLSHOW);
+  const row = i => { const plain = (i.legs || []).map(l => (l.act === 'sell' ? 'SELL ' : 'BUY ') + l.text).join(' · ');
+    return `<div class="hlr" data-npost="${esc(i.id)}" tabindex="0" title="${esc(plain)} · click for the full post"><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time><span class="hlx">${hlLine(i)}</span></div>`; };
+  const more = items.length > HLSHOW ? `<button class="hlmore" data-hlmore>${st.hlall ? '▴ Show fewer' : `▾ ${items.length - HLSHOW} more`}</button>` : '';
+  return `<section class="card hlbar rise" id="hlbar" aria-label="JKR trades, last ${NEWS.headline.window_days} days"><div class="hlb-l"><b>★ JKR TRADES</b><small>last ${NEWS.headline.window_days} days</small></div><div class="hlb-rows">${shown.map(row).join('')}${more}</div></section>`;
 }
 function newsFilter(){
   const u = NEWS.universe, rank = k => (u[k] || {}).section === 'portfolio' ? 0 : 1;
@@ -1146,7 +1160,7 @@ function news(){
   if(!m) return strip;
   const checks = m.errors.map(e => `<div>${nbadge('act', 'TERM FILE')} ${esc(e)}</div>`).concat(m.warnings.map(x => `<div>${nbadge('rev', 'CHECK')} ${esc(x)}</div>`)).join('');
   const feeds = m.feeds.length ? card('Sources', `<table class="tbl"><thead><tr><th>Source</th><th>Last post</th><th>Last sync</th><th class="n">Posts · ${m.window_days} d</th><th class="n">Matched</th></tr></thead><tbody>${m.feeds.map(f => `<tr><td><b>${esc(f.label)}</b><small>${esc(f.source)}</small></td><td>${f.last_post ? esc(nTime(f.last_post)) : '<span class="muted">–</span>'}</td><td>${f.last_sync ? esc(ago(f.last_sync)) : '<span class="muted">–</span>'}</td><td class="n">${f.window_posts}</td><td class="n">${f.matched}</td></tr>`).join('')}</tbody></table>`, {aside: 'every channel the store has heard from'}) : '';
-  return strip + headlineBox() + (checks ? card('Matcher checks', `<div class="nchk">${checks}</div>`, {aside: 'aliases.csv · macro_keywords.csv'}) : '')
+  return strip + headlineBar() + (checks ? card('Matcher checks', `<div class="nchk">${checks}</div>`, {aside: 'aliases.csv · macro_keywords.csv'}) : '')
     + (m.matched ? `<div class="nfs" id="nfbar">${newsFilter()}</div>` : '') + `<div id="nbody">${newsBody()}</div>` + feeds;
 }
 
@@ -1272,7 +1286,8 @@ function chrome(){
   document.querySelector('[data-act=stale]').setAttribute('aria-pressed', st.stale);
 }
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],[data-newsgo],[data-nref],[data-npost],th[data-sort],tr.hr'); if(!t) return;
+  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],[data-newsgo],[data-nref],[data-npost],[data-hlmore],th[data-sort],tr.hr'); if(!t) return;
+  if('hlmore' in t.dataset){ st.hlall = !st.hlall; const b = document.getElementById('hlbar'); if(b) b.outerHTML = headlineBar(); return; }   // the JKR trades bar's ▾ N more
   if('nref' in t.dataset){   // ⟳ Refresh news: the link itself opens cockpit-news:// (the laptop's refresh)
     if(t.getAttribute('aria-disabled') === 'true') ev.preventDefault(); else nrefStart(); return; }
   if(t.dataset.npost){   // a post → its popup; a link inside the card, or a text selection, keeps its own behaviour
