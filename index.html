@@ -225,6 +225,12 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 
 /* ---- news tab (NEWS-FEED C1): border style + glyph + word carry every state, never hue ---- */
 .nstrip{flex-wrap:wrap;gap:14px}.nstrip .sp{flex:1}
+.nrefb{display:inline-flex;align-items:center;gap:6px;font-weight:750;font-size:13px;color:var(--ink);text-decoration:none;white-space:nowrap;
+  border:2px solid var(--accent);background:rgba(var(--acc),.16);border-radius:10px;padding:7px 14px;cursor:pointer}
+.nrefb:hover{background:rgba(var(--acc),.28)}
+.nrefb[aria-disabled=true]{border-style:dotted;background:none;color:var(--ink2);cursor:progress}
+.nrefmsg{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:12.5px;color:var(--ink2)}
+.nrefmsg:empty{display:none}.nrefmsg code{font-size:12px;color:var(--ink)}
 .nfs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 18px}
 .nfs .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);font-weight:700;margin-right:4px}
 .nf{font:inherit;font-size:12.5px;font-weight:700;color:var(--ink2);background:rgba(255,255,255,.04);border:1px dotted var(--ink2);
@@ -900,13 +906,18 @@ function hold(s){
 // is outside text, so all of it is escaped and only http(s) links are kept. The tab is not split
 // by account. State is shown by glyph + word + border style, never by hue alone.
 const NEWS_SCHEMA = 'news/0.1';
-const NEWS = (() => {
-  try{ const el = document.getElementById('cockpit-news'), t = el ? el.textContent.trim() : '';
-    if(!t) return null;
-    const n = JSON.parse(t); return n && n.schema === NEWS_SCHEMA ? n : {bad: String(n && n.schema)}; }
-  catch(e){ return {bad: 'unreadable'}; } })();
-const NEWS_OK = !!NEWS && !NEWS.bad, NI = {};
-if(NEWS_OK) NEWS.items.forEach(i => { NI[i.id] = i; });
+// NEWS is re-assigned by ⟳ Refresh news (setNews), so it and NEWS_OK are `let`; NI is refilled.
+let NEWS = null, NEWS_OK = false;
+const NI = {};
+function setNews(n){
+  NEWS = !n ? null : n.schema === NEWS_SCHEMA ? n : {bad: String(n.schema)};
+  NEWS_OK = !!NEWS && !NEWS.bad;
+  for(const k in NI) delete NI[k];
+  if(NEWS_OK) NEWS.items.forEach(i => { NI[i.id] = i; });
+}
+try{ const el = document.getElementById('cockpit-news'), t = el ? el.textContent.trim() : '';
+  setNews(t ? JSON.parse(t) : null); }
+catch(e){ setNews({schema: 'unreadable'}); }
 const UKT = {timeZone: 'Europe/London'};
 const nTime = s => { const d = new Date(s);
   return d.toLocaleDateString('en-GB', Object.assign({weekday:'short', day:'numeric', month:'short'}, UKT))
@@ -923,12 +934,57 @@ const byTerm = g => ['cashtag', 'ticker', 'domain'].includes(g.rule) ? g.term : 
 function newsState(){
   if(!NEWS) return ['fyi', 'NEWS NOT LOADED', 'news.json could not be read. Nothing else on the cockpit depends on it.'];
   if(NEWS.bad) return ['fyi', 'NEWS FORMAT CHANGED', `This page reads ${NEWS_SCHEMA}, but news.json is ${NEWS.bad}. Rebuild the page (build_cockpit_v2.py).`];
-  const m = NEWS.meta, lim = DATA.meta.stale_after_h || 36;
+  const m = NEWS.meta;
   if(!m.feeds.length) return ['fyi', 'NO SOURCES YET', 'No Discord channel is connected yet. Posts appear from the first sync after a source is added.'];
-  if(!m.last_sync) return ['rev', 'NOT SYNCED YET', 'Sources are registered but none has synced yet.'];
-  const h = (Date.now() - Date.parse(m.last_sync)) / 36e5;
-  return h > lim ? ['act', 'STALE', `Last sync ${nTime(m.last_sync)}, ${ago(m.last_sync)} (limit ${lim} h). Is the laptop on? See .tmp/logs/news_morning.log.`]
-    : ['good', 'FRESH', `Last sync ${nTime(m.last_sync)} · ${ago(m.last_sync)}`];
+  if(!m.last_sync) return ['rev', 'NOT SYNCED YET', 'Sources are registered but none has synced yet. Press ⟳ Refresh news.'];
+  // On command only (George, 1 Dec 2026): an old sync is his choice, not a fault, so there is no
+  // STALE alarm, just whether today's news has been pulled (UK calendar day) and when.
+  const day = x => new Date(x).toLocaleDateString('en-GB', UKT);
+  return day(m.last_sync) === day(Date.now()) ? ['good', 'REFRESHED TODAY', `Last sync ${nTime(m.last_sync)} · ${ago(m.last_sync)}`]
+    : ['fyi', 'NOT REFRESHED TODAY', `Last sync ${nTime(m.last_sync)} · ${ago(m.last_sync)}. News updates only when you press ⟳ Refresh news.`];
+}
+/* ---- ⟳ Refresh news (George, 1 Dec 2026: "only update when a refresh button ... gets pressed") ----
+   The button is a link to cockpit-news://refresh. Windows hands it to execution/news/news_refresh.py
+   on the laptop (registered per user by its `install`), which syncs, rebuilds and publishes
+   news.json, writing news_refresh.json ("running", then "done") to the private repo as it goes.
+   The page polls that small file through the loader's reader (window.__cockpitGet) and re-reads
+   news.json once the run is done. Nothing refreshes in the background, and the link only works in
+   the laptop's own browser. State is shown by glyph + word + border style, never by hue. */
+const NREF = {phase: 'idle', t0: 0, msg: '', timer: 0};
+const NREF_POLL = 4000, NREF_PICKUP = 60e3, NREF_LIMIT = 6 * 60e3, NREF_RUN_MAX = 30 * 60e3;
+const NREF_PH = {asked: ['rev', 'WAITING FOR THE LAPTOP'], running: ['rev', 'REFRESHING'], done: ['good', 'REFRESHED'],
+  problem: ['act', 'REFRESH HAD A PROBLEM'], nopickup: ['act', 'NO RESPONSE YET'], timeout: ['act', 'NO RESULT'], local: ['fyi', 'SENT']};
+const NREF_LOG = '<code>.tmp/logs/news_refresh.log</code>';
+function nrefCtl(){ const busy = NREF.phase === 'running';
+  return `<a class="nrefb" id="nrefb" href="cockpit-news://refresh" data-nref aria-disabled="${busy}" title="Runs the news refresh on this laptop: sync, rebuild, publish. Nothing refreshes in the background.">⟳ ${busy ? 'Refreshing…' : 'Refresh news'}</a>`; }
+function nrefMsg(){ const p = NREF_PH[NREF.phase]; return p ? `${nbadge(p[0], p[1])}<span>${NREF.msg}</span>` : ''; }   // NREF.msg: escaped pieces only
+function nrefSet(phase, msg){ NREF.phase = phase; NREF.msg = msg;
+  const b = document.getElementById('nrefb'), m = document.getElementById('nrefmsg');
+  if(b) b.outerHTML = nrefCtl();
+  if(m) m.innerHTML = nrefMsg(); }
+function nrefStart(){
+  NREF.t0 = Date.now(); clearTimeout(NREF.timer);
+  if(!window.__cockpitGet) return nrefSet('local', 'Sent to the laptop. This local copy can’t re-read news.json: open the live cockpit to see the result.');
+  nrefSet('asked', 'If the browser asks to open the link, choose <b>Open</b> (tick “Always allow” if it offers it, and it won’t ask again).');
+  NREF.timer = setTimeout(nrefPoll, NREF_POLL);
+}
+async function nrefPoll(){
+  const get = window.__cockpitGet, age = Date.now() - NREF.t0, t = x => Date.parse(x || '') || 0;
+  let s = null; try{ s = await get('news_refresh.json'); }catch(e){}
+  if(s && s.state === 'done' && t(s.finished) > NREF.t0){   // finished after this press (a run it joined counts)
+    let n = null; try{ n = await get('news.json'); }catch(e){}
+    if(n) setNews(n);
+    nrefSet(s.ok ? 'done' : 'problem', `${esc(nTime(s.finished))} · ${esc(s.summary || '')}${n ? '' : ' · news.json could not be re-read: reload the page'}${s.ok ? '' : ' · see ' + NREF_LOG + ' on the laptop'}`);
+    if(st.tab === 'news') render();   // the strip re-renders from NREF, so the result stays on screen
+    return;
+  }
+  if(s && s.state === 'running' && Date.now() - t(s.started) < NREF_RUN_MAX){
+    if(NREF.phase !== 'running') nrefSet('running', `Started ${esc(nTime(s.started))}: syncing, rebuilding, publishing. Usually under a minute.`);
+  } else if(age > NREF_PICKUP && NREF.phase === 'asked'){
+    nrefSet('nopickup', 'The laptop hasn’t picked it up. The refresh runs on the laptop, so press it in the laptop’s browser and choose <b>Open</b> at the prompt. No prompt at all? Run once on the laptop: <code>python execution/news/news_refresh.py install</code>');
+  }
+  if(age > NREF_LIMIT) return nrefSet('timeout', `Nothing came back in ${NREF_LIMIT / 60e3} min. See ${NREF_LOG} on the laptop, then press again.`);
+  NREF.timer = setTimeout(nrefPoll, NREF_POLL);
 }
 const ntag = g => `<span class="nk">${esc(g.kind === 'topic' ? ((NEWS.topics[g.key] || {}).label || g.key) : g.key)}</span><span class="nby" title="every rule that fired: ${esc(g.via.join(' · '))}">by ${esc(RULEW[g.rule] || g.rule)} ${esc(byTerm(g))}</span>`;
 const ext = (u, lab) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${lab}</a>`;   // lab: already-escaped HTML
@@ -990,7 +1046,7 @@ function holdNews(ticker){
    the full text with its links live, every image, file and link preview, and a link to the source.
    A click outside, ✕ Close or Esc shuts it, and a long post scrolls inside it. Outbound links open
    in a new browser tab, since news sites refuse to be shown inside another page. Discord image
-   links last about a day: build_news_json.py re-signs them each morning, and one that has lapsed
+   links last about a day: build_news_json.py re-signs them on every ⟳ Refresh news, and one that has lapsed
    anyway shows a ◇ note with the source link instead of a broken image. Post text is outside
    input: linkify() escapes every piece and only ever makes http(s) anchors. */
 const LINKX = /\[([^\]\n]{1,200})\]\(<?(https?:\/\/[^\s)>]+)>?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/[^\s<>()\[\]]+)/g;
@@ -1018,7 +1074,7 @@ function npopEl(){
     const im = e.target; if(!im || im.tagName !== 'IMG') return;
     const box = document.createElement('div'), s = d.dataset.src;
     box.className = 'npop-gone';
-    box.innerHTML = '◇ <b>Image unavailable.</b> Discord image links last about a day and are re-signed each morning; this one has lapsed or was deleted.' + (s ? ' ' + ext(s, 'See it at the source ↗') : '');
+    box.innerHTML = '◇ <b>Image unavailable.</b> Discord image links last about a day and are re-signed on every ⟳ Refresh news; this one has lapsed or was deleted. Press ⟳ Refresh news on the News tab' + (s ? ', or ' + ext(s, 'see it at the source ↗') : '.');
     (im.closest('a') || im).replaceWith(box);
   }, true);
   return d;
@@ -1047,7 +1103,7 @@ function openPost(id, from){
 }
 function news(){
   const [k, w, msg] = newsState(), m = NEWS_OK ? NEWS.meta : null;
-  const strip = `<section class="card strip nstrip rise">${nbadge(k, w)}<span>${esc(msg)}</span>${m ? `<span class="sp"></span><span class="muted">${m.matched} matched of ${m.window_posts} posts · last ${m.window_days} days · ${m.feeds.length} source${m.feeds.length === 1 ? '' : 's'} · not split by account</span>` : ''}</section>`;
+  const strip = `<section class="card strip nstrip rise">${nbadge(k, w)}<span>${esc(msg)}</span><span class="sp"></span>${m ? `<span class="muted">${m.matched} matched of ${m.window_posts} posts · last ${m.window_days} days · ${m.feeds.length} source${m.feeds.length === 1 ? '' : 's'} · not split by account</span>` : ''}${nrefCtl()}<div class="nrefmsg" id="nrefmsg" aria-live="polite">${nrefMsg()}</div></section>`;
   if(!m) return strip;
   const checks = m.errors.map(e => `<div>${nbadge('act', 'TERM FILE')} ${esc(e)}</div>`).concat(m.warnings.map(x => `<div>${nbadge('rev', 'CHECK')} ${esc(x)}</div>`)).join('');
   const feeds = m.feeds.length ? card('Sources', `<table class="tbl"><thead><tr><th>Source</th><th>Last post</th><th>Last sync</th><th class="n">Posts · ${m.window_days} d</th><th class="n">Matched</th></tr></thead><tbody>${m.feeds.map(f => `<tr><td><b>${esc(f.label)}</b><small>${esc(f.source)}</small></td><td>${f.last_post ? esc(nTime(f.last_post)) : '<span class="muted">–</span>'}</td><td>${f.last_sync ? esc(ago(f.last_sync)) : '<span class="muted">–</span>'}</td><td class="n">${f.window_posts}</td><td class="n">${f.matched}</td></tr>`).join('')}</tbody></table>`, {aside: 'every channel the store has heard from'}) : '';
@@ -1177,7 +1233,9 @@ function chrome(){
   document.querySelector('[data-act=stale]').setAttribute('aria-pressed', st.stale);
 }
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],[data-newsgo],[data-npost],th[data-sort],tr.hr'); if(!t) return;
+  const t = ev.target.closest('[data-tab],[data-scope],[data-act],[data-cal],[data-range],[data-nf],[data-nall],[data-newsgo],[data-nref],[data-npost],th[data-sort],tr.hr'); if(!t) return;
+  if('nref' in t.dataset){   // ⟳ Refresh news: the link itself opens cockpit-news:// (the laptop's refresh)
+    if(t.getAttribute('aria-disabled') === 'true') ev.preventDefault(); else nrefStart(); return; }
   if(t.dataset.npost){   // a post → its popup; a link inside the card, or a text selection, keeps its own behaviour
     if(!ev.target.closest('a,button') && !String(getSelection()).trim()) openPost(t.dataset.npost, t); return; }
   if(t.dataset.newsgo){ st.tab = 'news'; st.nf = t.dataset.newsgo; render(); return; }   // C2 → the tab, pre-filtered
@@ -1252,6 +1310,8 @@ async function boot(){
   freshness(data, status);
   $('cockpit-data').textContent = JSON.stringify(data);
   $('cockpit-news').textContent = news ? JSON.stringify(news) : '';
+  // ⟳ Refresh news polls news_refresh.json and re-reads news.json through this same reader
+  window.__cockpitGet = path => get(repo, tok, path);
   $('gate').hidden = true;
   window.__cockpit();
 }
