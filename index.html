@@ -158,6 +158,8 @@ nav.tabs .ink{position:absolute;bottom:-2px;height:3px;border-radius:3px;backgro
 .ev-e{background:rgba(var(--acc),.2);border:1.5px solid var(--accent)}
 .ev-x{border:1.5px dashed var(--ink2)}
 .ev-p{border:1.5px dotted var(--ink2);color:var(--ink2)}
+.ev-r{border:3px double var(--ink2);padding:0 3px}
+.ev-v{border:1.5px solid var(--ink);background:rgba(255,255,255,.1)}
 .ev-more{font-size:11px;color:var(--ink3);padding-left:4px}
 
 /* ---- Needs you: strip + kanban ---- */
@@ -679,7 +681,9 @@ function tiles(s){
   </div>`;
 }
 function calendar(s){
-  const held = new Set(s.tickers), ev = DATA.calendar.events.filter(e => held.has(e.ticker));
+  // rate decisions + elections are market-wide, so they show in every account (George, 1 Dec 2026)
+  const held = new Set(s.tickers), MACRO = new Set(['rate', 'election']),
+    ev = DATA.calendar.events.filter(e => MACRO.has(e.kind) || held.has(e.ticker));
   const t0 = pd(TODAY), months = [0, 1].map(k => new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + st.cal + k, 1)));
   const grid = m => { const y = m.getUTCFullYear(), mo = m.getUTCMonth(), first = (m.getUTCDay() + 6) % 7, nd = new Date(Date.UTC(y, mo+1, 0)).getUTCDate();
     const by = {}; ev.forEach(e => { const d = pd(e.date); if(d.getUTCFullYear() === y && d.getUTCMonth() === mo) (by[d.getUTCDate()] = by[d.getUTCDate()] || []).push(e); });
@@ -688,6 +692,8 @@ function calendar(s){
     for(let d = 1; d <= nd; d++){ const ds = iso(new Date(Date.UTC(y, mo, d))), wd = (first + d - 1) % 7, list = by[d] || [];
       const chip = e => e.kind === 'earnings' ? `<span class="ev ev-e" title="${esc(e.ticker)} earnings · ${esc(e.session)} · ${esc(e.time)} ${esc(e.tz)}">E ${esc(e.ticker)}<small>${esc(e.time)}</small></span>`
         : e.kind === 'exdiv' ? `<span class="ev ev-x" title="${esc(e.ticker)} ex-dividend${IND ? ' (indicative date)' : ''}">XD ${esc(e.ticker)}</span>`
+        : e.kind === 'rate' ? `<span class="ev ev-r" title="${esc(e.ticker)} rate decision · ${esc(e.time)} ${esc(e.tz)} London${e.indicative ? ' · date not yet official' : ''}">% ${esc(e.ticker)}<small>${esc(e.time)}</small></span>`
+        : e.kind === 'election' ? `<span class="ev ev-v" title="${esc(e.ticker)} · election day${e.indicative ? ' · date estimated' : ''}">☑ ${esc(e.ticker)}${e.indicative ? '?' : ''}</span>`
         : `<span class="ev ev-p" title="${esc(e.ticker)} dividend paid${IND ? ' (indicative date)' : ''}">£ ${esc(e.ticker)}</span>`;
       const more = list.length > 3 ? `<span class="ev-more" title="${esc(list.slice(3).map(e => e.ticker + ' ' + e.kind).join(', '))}">+${list.length-3} more</span>` : '';
       cells += `<div class="cd${ds < TODAY ? ' past' : ''}${ds === TODAY ? ' today' : ''}${wd > 4 ? ' we' : ''}"><span class="dnum">${d}</span>${list.slice(0,3).map(chip).join('')}${more}</div>`; }
@@ -695,7 +701,7 @@ function calendar(s){
     return `<div><h4 class="mh">${MONL[mo]} ${y}</h4><div class="cg">${cells}</div></div>`; };
   return `<div class="cal-top"><span class="cal-nav"><button data-cal="-1" ${st.cal <= 0 ? 'disabled' : ''} aria-label="Previous month">‹</button>
     <button data-cal="1" ${st.cal >= 4 ? 'disabled' : ''} aria-label="Next month">›</button></span>
-    <span class="cal-lg"><span class="ev ev-e">E earnings</span><span class="ev ev-x">XD ex-dividend</span><span class="ev ev-p">£ dividend paid</span>${tag(ind('◇ dividend dates indicative', '◇ dividend dates from Yahoo · London lines carry no pay date'))}</span></div>
+    <span class="cal-lg"><span class="ev ev-e">E earnings</span><span class="ev ev-x">XD ex-dividend</span><span class="ev ev-p">£ dividend paid</span><span class="ev ev-r">% rate decision</span><span class="ev ev-v">☑ election</span>${tag(ind('◇ dividend dates indicative', '◇ dividend dates from Yahoo · London lines carry no pay date'))}</span></div>
     <div class="cal-months">${months.map(grid).join('')}</div>`;
 }
 function qcard(i){
@@ -725,7 +731,7 @@ function front(s){
   return tiles(s) + `<div class="g-front2">
     ${card('Sector → holdings', sunburstBlock(s.sunburst.sector, gbpk(s.tiles.equity) + '\nequity'), {tags:prov('sector', '◇ sector map provisional · open item 4'), aside:'holdings ≥ 5% named on the ring'})}
     ${card('Value · last 12 months', slot(el => Chart.mount(el, valueLineOpt(s.value_1y)), 'h-420'), {tags:tag(ind('◇ back-cast path', '✓ ledger')), aside:ind('ends on the T212 value (' + DATA.meta.source + ') · shape is an estimate until the ledger', 'daily close value from the ledger · the value tile is T212\'s live read')})}</div>
-    ${card('Calendar', `<div id="cal">${calendar(s)}</div>`, {aside:'earnings_calendar.csv + dividend calendar · follows the account toggle'})}
+    ${card('Calendar', `<div id="cal">${calendar(s)}</div>`, {aside:'earnings + dividends follow the account toggle · % rate decisions and ☑ elections show in every account'})}
     ${needsYou(s)}`;
 }
 
