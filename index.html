@@ -253,6 +253,17 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 .nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:5px 0;border-bottom:1px dotted var(--grid);font-size:13px}
 .nm time{font-weight:700;color:var(--ink2);font-size:12px;white-space:nowrap}.nm .nmt{flex:1 1 420px;min-width:0;overflow-wrap:anywhere}
 .nm a{color:var(--accent);font-weight:650;text-decoration:none;white-space:nowrap}.nm a:hover{text-decoration:underline}
+/* ---- Headline news (George, 1 Dec 2026): JKR's buys and sells, boxed above all the other news.
+   A double border + the ★ HEADLINE NEWS words mark the box; actions are words + arrow glyph + border
+   style (solid BUYING, dashed SELLING, double NEW HOLDING), never hue alone. ---- */
+.hlbox{border:3px double var(--ink2)}
+.hlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;align-items:start}
+.hlgrid .ni.hli{margin:0;border:1px dotted var(--ink3);border-radius:10px;padding:10px 12px}
+.hli header small{margin-left:2px}
+.hlacts{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:7px;font-size:12px}
+.hla{font-weight:800;font-size:11px;letter-spacing:.06em;color:var(--ink);border:1.5px solid var(--ink);border-radius:6px;padding:0 6px;white-space:nowrap}
+.hla.sell{border-style:dashed}.hla.new{border:3px double var(--ink);padding:0 5px}
+.hlm{font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--ink2);text-transform:uppercase}
 /* ---- post popup (George, 29 Nov 2026): any post opens whole in a modal; outside click / ✕ / Esc closes ---- */
 .ni{margin:0 -8px;padding-left:8px;padding-right:8px}
 [data-npost]{cursor:pointer;border-radius:8px;transition:background .2s}
@@ -914,6 +925,7 @@ function setNews(n){
   NEWS_OK = !!NEWS && !NEWS.bad;
   for(const k in NI) delete NI[k];
   if(NEWS_OK) NEWS.items.forEach(i => { NI[i.id] = i; });
+  if(NEWS_OK && NEWS.headline) NEWS.headline.items.forEach(i => { NI[i.id] = i; });   // "trade:<id>": the popup opens these too
 }
 try{ const el = document.getElementById('cockpit-news'), t = el ? el.textContent.trim() : '';
   setNews(t ? JSON.parse(t) : null); }
@@ -1018,6 +1030,32 @@ function newsBody(){
     return card(`${title} · ${items.length}`, body, {aside: sub});
   }).join('')}</div>`;
 }
+/* ---- Headline news (George, 1 Dec 2026): "any news on JKR's buys and sells ... 'headline news' in a
+   box above all the other news ... should only exist if it has a post and should only ever show posts
+   within the last 2 weeks." news.json's `headline` (execution/news/news_trades.py) holds every trade
+   JKR posted in the 14 days before its build, held name or not. news.json is rebuilt only on
+   ⟳ Refresh news, so the page applies the 14 days again against this browser's clock: a file built
+   last week can't keep an older trade up. No trade in the window means no box at all. The ticker
+   filter doesn't touch it. Actions and George's names are words (+ glyph + border style), never hue. */
+const HLACT = {buy: ['↑ BUYING', ''], sell: ['↓ SELLING', 'sell'], new: ['✦ NEW HOLDING', 'new']};
+const hlAct = a => { const [w, c] = HLACT[a] || [String(a).toUpperCase(), '']; return `<span class="hla ${c}">${esc(w)}</span>`; };
+const HLCUT = 420;
+function hlItems(){
+  const h = NEWS_OK && NEWS.headline; if(!h || !Array.isArray(h.items)) return [];
+  const from = Date.now() - h.window_days * 864e5;
+  return h.items.filter(i => Date.parse(i.posted) >= from);
+}
+function headlineBox(){
+  const items = hlItems(); if(!items.length) return '';
+  const u = NEWS.universe, mine = i => i.tickers.map(t => `<span class="nk">${esc(t)}</span><small class="hlm">${(u[t] || {}).section === 'portfolio' ? 'held' : 'watch'}</small>`).join('');
+  const row = i => { const body = i.text || '', cut = body.length > HLCUT, src = safeUrl(i.url);
+    return `<article class="ni hli" data-npost="${esc(i.id)}" tabindex="0" title="Open this post"><header><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time><small class="muted">${esc(ago(i.posted))}</small></header>
+      <div class="hlacts">${i.actions.map(hlAct).join('')}${i.tickers.length ? `<span class="hlm">· yours:</span>${mine(i)}` : ''}</div>
+      <p>${body ? esc(cut ? body.slice(0, HLCUT) + '…' : body) : '<span class="muted">◇ The trades are in the post itself: open it.</span>'}</p>
+      <footer>${src ? `<a class="nsrc" href="${esc(src)}" target="_blank" rel="noopener noreferrer">${esc(i.feed_label)} ↗</a>` : `<span>${esc(i.feed_label)}</span>`}${nCue(i, cut)}</footer></article>`; };
+  return card(`★ Headline news · ${esc(NEWS.headline.label)} · ${items.length}`, `<div class="hlgrid">${items.map(row).join('')}</div>`,
+    {cls: 'hlbox', aside: `last ${NEWS.headline.window_days} days · every trade he posts, newest first · your names marked held / watch`});
+}
 function newsFilter(){
   const u = NEWS.universe, rank = k => (u[k] || {}).section === 'portfolio' ? 0 : 1;
   const tk = Object.keys(NEWS.by_ticker).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
@@ -1084,9 +1122,10 @@ function openPost(id, from){
   const d = npopEl(), src = safeUrl(i.url), txt = i.text || '';
   const att = nAtt(i), imgs = att.filter(isImg), files = att.filter(a => !isImg(a));
   const embs = (i.embeds || []).filter(e => e.title || e.description), links = [...new Set((i.links || []).map(safeUrl).filter(Boolean))];
-  const head = !i.embeds && i.headline ? `<p><b>${esc(i.headline)}</b></p>` : '';   // a news.json from before embeds were carried
+  const head = i.title ? `<p><b>${esc(i.title)}</b></p>`                                  // a headline trade's own header line
+    : !i.embeds && i.headline ? `<p><b>${esc(i.headline)}</b></p>` : '';   // a news.json from before embeds were carried
   d.dataset.src = src;
-  d.innerHTML = `<header class="npop-hd"><div class="npop-meta"><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time>${i.tags.map(ntag).join('')}</div>
+  d.innerHTML = `<header class="npop-hd"><div class="npop-meta"><time datetime="${esc(i.posted)}">${esc(nTime(i.posted))}</time>${(i.actions || []).map(hlAct).join('')}${i.tags.map(ntag).join('')}</div>
       <button type="button" class="npop-x" data-npx autofocus>✕ Close</button>
       <h3 id="npop-h">${esc(i.feed_label || 'Post')} <span class="muted">· ${esc(i.author)}</span></h3></header>
     <div class="npop-bd">${head}${txt ? `<p class="npop-tx">${linkify(txt)}</p>` : ''}
@@ -1107,7 +1146,7 @@ function news(){
   if(!m) return strip;
   const checks = m.errors.map(e => `<div>${nbadge('act', 'TERM FILE')} ${esc(e)}</div>`).concat(m.warnings.map(x => `<div>${nbadge('rev', 'CHECK')} ${esc(x)}</div>`)).join('');
   const feeds = m.feeds.length ? card('Sources', `<table class="tbl"><thead><tr><th>Source</th><th>Last post</th><th>Last sync</th><th class="n">Posts · ${m.window_days} d</th><th class="n">Matched</th></tr></thead><tbody>${m.feeds.map(f => `<tr><td><b>${esc(f.label)}</b><small>${esc(f.source)}</small></td><td>${f.last_post ? esc(nTime(f.last_post)) : '<span class="muted">–</span>'}</td><td>${f.last_sync ? esc(ago(f.last_sync)) : '<span class="muted">–</span>'}</td><td class="n">${f.window_posts}</td><td class="n">${f.matched}</td></tr>`).join('')}</tbody></table>`, {aside: 'every channel the store has heard from'}) : '';
-  return strip + (checks ? card('Matcher checks', `<div class="nchk">${checks}</div>`, {aside: 'aliases.csv · macro_keywords.csv'}) : '')
+  return strip + headlineBox() + (checks ? card('Matcher checks', `<div class="nchk">${checks}</div>`, {aside: 'aliases.csv · macro_keywords.csv'}) : '')
     + (m.matched ? `<div class="nfs" id="nfbar">${newsFilter()}</div>` : '') + `<div id="nbody">${newsBody()}</div>` + feeds;
 }
 
