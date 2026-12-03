@@ -251,6 +251,27 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 .ni footer{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
 .ni a{color:var(--accent);font-weight:650;text-decoration:none}.ni a:hover{text-decoration:underline}
 .nmore{margin-top:8px}.nchk>div{margin:4px 0;font-size:13px}
+/* ---- U1-S3 Creators panel (3 Dec 2026): the Holdings drill-down's port of George's approved
+   creator page (G16). Figure kinds are shape + hue; every heat cell prints its %. ---- */
+.hcv{margin-top:16px;padding-top:12px;border-top:1px solid var(--grid)}
+.hcv h4{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.hcv h4 small{letter-spacing:0;text-transform:none;font-weight:600;font-size:11.5px;color:var(--ink3)}
+.cv-lede{font-size:17px;font-weight:700;line-height:1.35;color:var(--ink);margin:2px 0 8px;max-width:1100px}
+.cv-fa{display:grid;grid-template-columns:96px 1fr;font-size:14px;line-height:1.45;margin:2px 0;max-width:1100px}
+.cv-fa b{color:var(--ink2);font-weight:700}
+.cv-favs{margin:10px 0 2px;font-size:13px;color:var(--ink2)}.cv-favs span{display:inline-block;margin-right:18px}.cv-favs strong{color:var(--ink)}
+.cv-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px;margin-top:14px}
+.cv-grid h5{margin:0 0 6px;font-size:12.5px;font-weight:700;color:var(--ink2)}
+.cv-grid small{display:block;color:var(--ink3);font-size:11.5px;margin-top:6px;line-height:1.4}
+.h-cv{height:330px}
+.cvh{display:grid;gap:3px;font-size:12px;margin-top:28px}
+.cvh .c{display:flex;align-items:center;justify-content:center;height:44px;border-radius:6px;font-weight:800;font-size:13px;color:var(--ink);text-shadow:0 0 3px rgba(0,0,0,.9);cursor:help}
+.cvh .na{background:repeating-linear-gradient(45deg,transparent 0 4px,var(--grid) 4px 5px);color:var(--ink3);font-weight:600;text-shadow:none;cursor:default}
+.cvh .rl{display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-weight:700;color:var(--ink);font-size:12.5px}
+.cvh .ml{text-align:center;color:var(--ink2);font-weight:650}.cvh .nl{text-align:center;color:var(--ink3);font-size:11px}
+.cv-more{margin-top:12px}.cv-more summary{cursor:pointer;color:var(--accent);font-size:12.5px;font-weight:650;list-style:none}
+.cv-more summary::before{content:"▸ ";display:inline-block;transition:transform .3s}.cv-more[open] summary::before{transform:rotate(90deg)}
+.cv-more .tbl td{vertical-align:top}
 .hnews{margin-top:16px;padding-top:12px;border-top:1px solid var(--grid)}
 .hnews h4{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);display:flex;gap:8px;align-items:center}
 .nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:5px 0;border-bottom:1px dotted var(--grid);font-size:13px}
@@ -904,7 +925,7 @@ function detail(r, q, idx){
       <span>Sector</span><b>${esc(r.sector)}</b><span>Region</span><b>${esc(r.region)} ◇</b></div></div>
     <div><h4>Valuation · triggers</h4>${r.implied_cagr != null ? `<div>Implied 5y CAGR <b>${pct(r.implied_cagr)}</b> ${r.implied_cagr >= BAR ? '● clears' : '▲ fails'} the bar · valued ${dShort(r.val_date)}</div>` : `<div class="muted">${r.val_date ? `Valued ${dShort(r.val_date)} · ◇ no 5-year base value — re-run /valuation` : 'No valuation snapshot.'}</div>`}<div style="margin-top:6px;font-size:13px">${trig}</div></div>
     <div><h4>Queue</h4>${q ? q.signals.map(g => `<div style="margin-bottom:6px">${tb(g.tier,true)} ${esc(g.what)}<br><small class="muted">First action: ${esc(g.action)}</small></div>`).join('') : '<span class="muted">No queue items.</span>'}</div></div>
-    ${holdNews(r.ticker)}`;
+    ${creatorsPanel(r)}${holdNews(r.ticker)}`;
 }
 function holdTable(s){
   const qmap = {}; queueFor(s).forEach(i => { if(i.kind === 'holding') qmap[i.key] = i; });
@@ -1082,6 +1103,88 @@ function newsFilter(){
   const chip = (k, lab, n) => `<button class="nf" data-nf="${esc(k)}" aria-pressed="${st.nf === k}">${st.nf === k ? '✓ ' : ''}${esc(lab)} <small>${n}</small></button>`;
   return `<span class="lbl">Filter</span>${chip('', 'All', NEWS.items.length)}${tk.map(k => chip(k, k, NEWS.by_ticker[k].length)).join('')}`
     + Object.keys(NEWS.by_topic).map(k => chip(k, (NEWS.topics[k] || {}).label || k, NEWS.by_topic[k].length)).join('');
+}
+/* ---- U1-S3: the Holdings drill-down's Creators panel (3 Dec 2026) ----
+   It ports the creator page George signed off that day (tracker G16), top to bottom: headline ·
+   for / against · a one-line favourites strip · price vs what they say it's worth · the share
+   buying / holding or waiting / avoiding by month · each creator behind one click. G13's freshness
+   line sits in the heading; G14's "not built yet" line stands in for a name with no overview.
+   DATA.creators[ticker] is built by execution/dashboard/creator_views.py from the SAME function
+   that draws the page (investor_sentiment_view.panel_data), so page and panel never disagree.
+   Figure kinds are shape + hue in report_html's slot order (never hue alone); every heat cell
+   prints its %. A figure over twice the year's high price sits on the top edge marked ↑. */
+const CVSYM = ['circle', 'rect', 'triangle', 'diamond'];
+const cvNum = (v, sym) => sym + Number(v).toLocaleString('en-GB', {maximumFractionDigits: 2});
+const cvFig = (m, sym) => m.lo === m.hi ? cvNum(m.lo, sym) : `${cvNum(m.lo, sym)}–${cvNum(m.hi, sym)}`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const cvStep = v => { const p = Math.pow(10, Math.floor(Math.log10(v))), s = v / p; return (s <= 1 ? 1 : s <= 2 ? 2 : s <= 2.5 ? 2.5 : s <= 5 ? 5 : 10) * p; };
+function cvOpt(c){
+  const ch = c.chart, sym = ch.sym, g = ch.groups;
+  // the axis stops at the cap rounded up to a whole step ($59.2 -> $60), as the page's axis does
+  const top = ch.n_off ? Math.ceil(ch.cap / cvStep(ch.cap / 5)) * cvStep(ch.cap / 5) : null;
+  const clamp = v => top != null ? Math.min(v, top) : v, mid = m => (m.lo + m.hi) / 2, hue = k => PAL.series[g.indexOf(k)];
+  // one creator's off-scale figures share ONE label on the latest: "↑ $77.97 → $104" (two labels on
+  // the top edge collide, and the overlap rule would hide the newer one)
+  const offBy = {}, isOff = m => top != null && m.hi > top;
+  ch.marks.forEach(m => { if(isOff(m)) (offBy[m.track] = offBy[m.track] || []).push(m); });
+  const offLab = m => { const t = offBy[m.track]; return t && t[t.length - 1] === m ? '↑ ' + t.map(x => cvFig(x, sym)).join(' → ') : ''; };
+  const series = [{name: 'Price', type: 'line', showSymbol: false, silent: true, z: 2, data: ch.line,
+    lineStyle: {color: PAL.ink2, width: 1.75}, itemStyle: {color: PAL.ink2},
+    endLabel: {show: true, formatter: p => cvNum(p.value[1], sym), color: PAL.ink, fontWeight: 750, textBorderColor: 'rgba(7,10,20,.9)', textBorderWidth: 3}}];
+  const tracks = {};
+  ch.marks.forEach(m => { (tracks[m.track] = tracks[m.track] || []).push(m); });
+  Object.values(tracks).filter(t => t.length > 1).forEach(t => series.push({type: 'line', silent: true, symbol: 'none', z: 3,
+    data: t.map(m => [m.d, clamp(mid(m))]), lineStyle: {color: hue(t[0].g), width: 1.25, type: [2, 3], opacity: .6}}));   // one creator's revisions
+  ch.marks.filter(m => m.hi !== m.lo).forEach(m => series.push({type: 'line', silent: true, symbol: 'none', z: 3,
+    data: [[m.d, clamp(m.lo)], [m.d, clamp(m.hi)]], lineStyle: {color: hue(m.g), width: 2.5, cap: 'round'}}));   // a lo–hi range
+  g.forEach((k, i) => { const mine = ch.marks.filter(m => m.g === k);
+    series.push({name: k, type: 'scatter', symbol: CVSYM[i % 4], symbolSize: 11, z: 5,
+      labelLayout: p => ({hideOverlap: !offLab(mine[p.dataIndex])}),   // a name label may be skipped, never an ↑ figure
+      itemStyle: {color: PAL.series[i], borderColor: 'rgba(9,13,28,.9)', borderWidth: 1},
+      data: mine.map(m => { const up = offLab(m);
+        return {value: [m.d, clamp(mid(m))], m, label: {show: !!(m.label || up), position: 'right', distance: 6,
+          formatter: () => [up, m.label ? m.who : ''].filter(Boolean).join(' · '),
+          color: up ? PAL.ink : PAL.ink2, fontSize: 11, fontWeight: m.fav || up ? 750 : 500,
+          textBorderColor: 'rgba(7,10,20,.9)', textBorderWidth: 3}}; })}); });
+  return {
+    grid: {left: 58, right: 150, top: 36, bottom: 26},
+    legend: {top: 0, left: 0, itemGap: 18, textStyle: {color: PAL.ink2, fontSize: 11.5},
+      data: [{name: 'Price', icon: 'path://M0,4 L24,4 L24,6 L0,6 Z'}].concat(g.map((k, i) => ({name: k, icon: CVSYM[i % 4]})))},
+    tooltip: {trigger: 'item', formatter: p => { const m = p.data && p.data.m; if(!m) return '';
+      return `<b>${esc(m.who)}</b><br>${esc(m.g)} <b>${esc(cvFig(m, sym))}</b> · given ${esc(dShort(m.d))}<br><span style="color:${PAL.ink2}">${esc(m.text)}</span>`; }},
+    xAxis: AX({type: 'time', splitLine: {show: false}, axisLabel: {formatter: {year: '{yyyy}', month: '{MMM}'}}}),
+    yAxis: AX(Object.assign({type: 'value', scale: true, axisLabel: {formatter: v => cvNum(v, sym)}}, top != null ? {max: top} : {})),
+    series,
+  };
+}
+function cvHeat(h){
+  if(!h.months.length) return '<div class="muted">◇ No calls yet.</div>';
+  const label = 'Share of creators buying, holding or waiting, avoiding, by month';
+  let out = `<div class="cvh" role="table" aria-label="${label}" style="grid-template-columns:104px repeat(${h.months.length},minmax(0,1fr))"><span></span>`
+    + h.months.map(m => `<span class="ml">${esc(m)}</span>`).join('');
+  h.rows.forEach(r => { out += `<span class="rl">${esc(r.name)}</span>` + r.share.map((v, i) => v == null
+      ? `<span class="c na" title="${esc(h.months[i])}: no creator had a call">–</span>`
+      : `<span class="c" style="background:${hexA(PAL.series[0], .1 + .8 * v / 100)}" title="${esc(h.months[i])} · ${esc(r.name)}: ${v}% (${r.count[i]})${r.who[i] ? ' · ' + esc(r.who[i]) : ''}">${v}%</span>`).join(''); });
+  return out + '<span></span>' + h.n.map(k => `<span class="nl">${k ? k + ' with a call' : 'no calls'}</span>`).join('') + '</div>';
+}
+function creatorsPanel(r){
+  const c = (DATA.creators || {})[r.ticker], head = t => `<div class="hcv"><h4>Creators${t}</h4>`;
+  if(!c) return '';
+  if(c.state === 'error') return head('') + `<div class="muted">◇ Creator overview not loaded: ${esc(c.note)}. The rest of this row is unaffected.</div></div>`;
+  if(c.state !== 'built') return head('') + `<div class="muted">◇ Creator overview not built yet · ${plural(c.notes, 'note discusses', 'notes discuss')} this stock.</div></div>`;
+  const s = c.summary, ch = c.chart;
+  const fresh = [s ? 'summary ' + dShort(s.written) : 'no summary yet', c.unread ? plural(c.unread, 'newer note', 'newer notes') + ' not read' : '',
+    s && s.stale ? '◇ out of date: their views changed since it was written' : ''].filter(Boolean).join(' · ');
+  const top = s ? `<p class="cv-lede">${esc(s.headline)}</p><p class="cv-fa"><b>▲ For</b><span>${esc(s.for)}</span></p><p class="cv-fa"><b>▼ Against</b><span>${esc(s.against)}</span></p>` : '';
+  const favs = c.favs.map(f => `<span>★ <strong>${esc(f.who)}</strong> ${esc(f.call)} · ${esc(dShort(f.date))}</span>`).join('')
+    + (c.silent.length ? `<span>No view yet: ${esc(c.silent.join(', '))}</span>` : '');
+  const chart = ch.line.length || ch.marks.length
+    ? `<div><h5>Price vs what they say it's worth</h5><div class="ec h-cv" data-cv="${esc(r.ticker)}"></div><small>Each mark is a figure a creator gave, on the day they gave it; dotted lines join one creator's revisions.${ch.n_off ? " A figure more than twice the year's high price sits on the top edge, marked ↑ with its value." : ''} Last 12 months · ${plural(ch.marks.length, 'figure', 'figures')} · ${esc(ch.ccy)}${ch.skipped ? ` · ${ch.skipped} in another currency left off` : ''}</small></div>`
+    : '<div class="muted">◇ No per-share figures in the last 12 months.</div>';
+  const heat = `<div><h5>Buying, holding or waiting, avoiding: share of creators</h5>${cvHeat(c.heat)}<small>Each creator's latest call as it stood that month; a call lapses after 183 days unless they restate it. Hover a cell to see who.</small></div>`;
+  const rows = c.detail.map(d => `<tr><td><b>${d.fav ? '★ ' : ''}${esc(d.who)}</b></td><td>${esc(d.call)}</td><td>${esc(d.figs)}</td><td>${esc(d.why)}</td><td>${esc(dShort(d.latest))}</td></tr>`).join('');
+  return head(` <small>${c.creators_n} with a view · ${esc(fresh)}</small>`) + top + (favs ? `<div class="cv-favs">Favourites&nbsp;&nbsp;${favs}</div>` : '')
+    + `<div class="cv-grid">${chart}${heat}</div><details class="cv-more"><summary>Each creator (${c.detail.length})</summary><table class="tbl"><thead><tr><th>Creator</th><th>Call</th><th>Figures</th><th>In their words</th><th>Latest</th></tr></thead><tbody>${rows}</tbody></table></details></div>`;
 }
 // C2: the Holdings drill-down's news strip, the latest posts on one ticker (any account).
 const HNEWS = 5;
@@ -1311,7 +1414,8 @@ document.addEventListener('click', ev => {
     if(tbl === 'risk'){ st.rsort = next; document.getElementById('rtab').innerHTML = riskTable(S()); }
     else { st.hsort = next; document.getElementById('htab').innerHTML = holdTable(S()); } }
   else if(t.matches('tr.hr')){ t.classList.toggle('open'); const d = t.nextElementSibling; d.classList.toggle('open');
-    const el = d.querySelector('[data-spark]'); if(el && d.classList.contains('open') && !el.dataset.done){ el.dataset.done = 1; Chart.mount(el, sparkOpt(S().holdings[+el.dataset.spark].spark)); } }
+    const el = d.querySelector('[data-spark]'); if(el && d.classList.contains('open') && !el.dataset.done){ el.dataset.done = 1; Chart.mount(el, sparkOpt(S().holdings[+el.dataset.spark].spark)); }
+    const cv = d.querySelector('[data-cv]'); if(cv && d.classList.contains('open') && !cv.dataset.done){ cv.dataset.done = 1; Chart.mount(cv, cvOpt(DATA.creators[cv.dataset.cv])); } }
 });
 document.addEventListener('keydown', ev => {   // a focused post opens with Enter or Space, like a button
   const t = ev.target; if((ev.key === 'Enter' || ev.key === ' ') && t && t.dataset && t.dataset.npost){ ev.preventDefault(); openPost(t.dataset.npost, t); } });
